@@ -38,8 +38,7 @@ DocuMind AI is deployed on AWS. The architecture uses the following services:
 
 ### Screenshots
 
-Add your own screenshots to a `screenshots/` folder in the repository and update the filenames below if needed.
-
+Screenshots of the deployed application and AWS infrastructure are included below.
 **Live application**
 ![DocuMind AI application](screenshots/live-app.png)
 
