@@ -1,139 +1,99 @@
 # DocuMind AI
 
-DocuMind AI is a full-stack, cloud-ready Retrieval-Augmented Generation (RAG) chatbot powered by the **Groq API**, **FastAPI**, **Streamlit**, and **AWS**. Users can have general AI conversations, attach images for vision analysis, and upload PDF documents to ask questions with verifiable page-level citations (`[1]`, `[2]`).
+DocuMind AI is a document assistant built with Streamlit, FastAPI, Groq, and AWS. It supports AI chat, image analysis, PDF upload, and document-grounded Q&A with citations.
 
----
+## Features
 
-## Architecture
+- Chat with an AI assistant
+- Image/vision analysis
+- Upload PDFs and ask document-specific questions
+- Retrieval-Augmented Generation (RAG) with BM25 retrieval and page citations
+- Persistent chat and document metadata using SQLite
 
-```text
-User Browser ──▶ Streamlit Frontend (app.py, Port 8501)
-                        │  HTTP REST API
-                        ▼
-                 FastAPI Backend (backend.py, Port 8000)
-                  ├── Groq API (Text & Vision LLMs)
-                  ├── RAG Engine (PyMuPDF + BM25 Search)
-                  ├── Amazon S3 via IAM Role (PDF Storage)
-                  └── Amazon EBS Volume (SQLite Database)
-```
+## AWS Deployment
 
----
+DocuMind AI is deployed on AWS. The architecture uses the following services:
+
+| AWS Service | Role |
+|---|---|
+| **Amazon EC2** | Runs the Streamlit frontend and FastAPI backend |
+| **Amazon S3** | Private storage for uploaded PDF documents |
+| **AWS IAM** | EC2 instance role with scoped S3 permissions; avoids hard-coded AWS credentials |
+| **Amazon VPC** | Network isolation, routing, and security group controls |
+| **Amazon EBS** | Persistent block storage for the SQLite database and application data |
+| **Application Load Balancer (ALB)** | Routes incoming application traffic to registered targets |
+| **Auto Scaling** | Adjusts EC2 capacity according to the configured scaling policies |
+
+### Application flow
+
+1. Users connect to the deployed application.
+2. Streamlit sends requests to the FastAPI backend.
+3. The backend handles chat, image analysis, and PDF processing.
+4. PDF files are stored in the private S3 bucket using the EC2 IAM role.
+5. Extracted text is chunked and searched with BM25 retrieval; the Groq model generates answers grounded in retrieved excerpts and citations.
+6. SQLite data is stored on the attached EBS volume.
+7. The VPC and security groups control network access; ALB and Auto Scaling provide traffic routing and capacity management.
+
+> **Scaling note:** The current application stores SQLite data on EBS and is designed for a single application node. Auto Scaling infrastructure may be configured, but running multiple active instances requires moving shared database/state to a shared or managed database and reviewing session/state handling first.
+
+### Screenshots
+
+Add your own screenshots to a `screenshots/` folder in the repository and update the filenames below if needed.
+
+**Live application**
+![DocuMind AI application](screenshots/live-app.png)
+
+**Document Q&A**
+![DocuMind AI document Q&A](screenshots/document-chat.png)
+
+**AWS deployment**
+![DocuMind AI AWS deployment](screenshots/aws-setup.png)
 
 ## Tech Stack
 
-* **Frontend:** Streamlit
-* **Backend:** FastAPI, Uvicorn, Pydantic
-* **AI & RAG:** Groq API (`openai/gpt-oss-20b` for text, `qwen/qwen3.8-27b` for vision), PyMuPDF (`pymupdf`), custom BM25 ranking
-* **Database & Storage:** SQLite (metadata, chat history, text chunks), Amazon S3 (PDF files via `boto3`)
-* **Cloud Infrastructure (AWS):**
-  * **Amazon VPC:** Isolated network and Security Group firewall rules
-  * **Amazon EC2:** Hosts the FastAPI backend and Streamlit frontend
-  * **Amazon EBS:** Persistent storage volume for the SQLite database (`DATA_DIR`)
-  * **Amazon S3:** Private bucket for uploaded PDF documents
-  * **AWS IAM:** Keyless EC2 Instance Role granting scoped S3 access (no hardcoded AWS keys)
+- **Frontend:** Streamlit
+- **Backend/API:** FastAPI, Uvicorn, Pydantic
+- **LLM:** Groq API
+- **Document processing:** PyMuPDF, custom BM25 retrieval
+- **Database:** SQLite
+- **Cloud:** EC2, S3, IAM, VPC, EBS, ALB, Auto Scaling
 
----
+## Environment Configuration
 
-## Project Structure
+Copy `.env.example` to `.env` and fill in your own API key and deployment settings. Never commit your real `.env` file or secrets.
 
-```text
-DocuMind-AI/
-├── app.py                  # Streamlit frontend UI
-├── backend.py              # FastAPI REST API server
-├── documents.py            # PDF validation, chunking, and BM25 RAG search
-├── services/
-│   ├── __init__.py
-│   └── s3_storage.py       # S3 storage handler (with local fallback)
-├── .streamlit/
-│   └── config.toml         # Dark theme configuration
-├── tests/                  # Automated tests
-├── requirements.txt        # Python dependencies
-├── .gitignore
-└── README.md
+## Local Setup
+
+```bash
+git clone https://github.com/utkarshgupta48/DocuMind-AI.git
+cd DocuMind-AI
+
+python -m venv venv
+# Windows PowerShell:
+.\venv\Scripts\Activate.ps1
+# Linux/macOS:
+# source venv/bin/activate
+
+pip install -r requirements.txt
 ```
 
----
+Configure your local `.env`, then run the backend and frontend in separate terminals:
 
-## API Endpoints
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/health` | Health check endpoint (returns status & storage mode) |
-| `GET` | `/api/chats` | List recent chat sessions |
-| `GET` | `/api/chats/{chat_id}` | Load message history for a specific chat |
-| `DELETE` | `/api/chats/{chat_id}` | Delete a chat session |
-| `POST` | `/api/chat` | Send a prompt (with optional images/RAG toggle) and receive an AI reply |
-| `GET` | `/api/documents` | List all uploaded PDF documents |
-| `POST` | `/api/documents` | Upload, validate, chunk, and index a PDF |
-| `DELETE` | `/api/documents/{doc_id}` | Delete a document, its chunks, and its stored PDF |
-
-Interactive API documentation is available at `http://<host>:8000/docs`.
-
----
-
-## Environment Variables
-
-Create a `.env` file in the project root (never commit this file to Git):
-
-```env
-GROQ_API_KEY=your_groq_api_key_here
-BACKEND_URL=[http://127.0.0.1:8000](http://127.0.0.1:8000)
-
-# Optional (used on AWS deployment)
-S3_BUCKET=your-private-s3-bucket-name
-AWS_REGION=ap-south-1
-DATA_DIR=/mnt/ebs-data
+```bash
+uvicorn backend:app --reload
 ```
 
----
+```bash
+streamlit run app.py
+```
 
-## Local Setup & Run
+Open the Streamlit URL shown in the terminal (usually http://localhost:8501).
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/utkarshgupta48/DocuMind-AI.git
-   cd DocuMind-AI
-   ```
+## API
 
-2. **Create a virtual environment and install dependencies:**
-   ```bash
-   python -m venv venv
-   # Windows:
-   .\venv\Scripts\activate
-   # Linux/macOS:
-   source venv/bin/activate
+FastAPI health endpoint: `/health`  
+Interactive API documentation: `/docs` (on the backend host/port)
 
-   pip install -r requirements.txt
-   ```
+## Repository
 
-3. **Add your `.env` file** with your `GROQ_API_KEY`.
-
-4. **Start the FastAPI Backend (Terminal 1):**
-   ```bash
-   uvicorn backend:app --reload
-   ```
-
-5. **Start the Streamlit Frontend (Terminal 2):**
-   ```bash
-   streamlit run app.py
-   ```
-
-6. Open **http://localhost:8501** in your browser.
-
----
-
-## AWS Deployment Summary
-
-1. Create a private **S3 Bucket** in `ap-south-1`.
-2. Create an **IAM Role** for EC2 with S3 read/write permissions for that bucket.
-3. Configure a **VPC Security Group** allowing ports `22` (SSH), `8000` (FastAPI), and `8501` (Streamlit).
-4. Launch an Ubuntu **EC2** instance with the IAM Role attached and mount an extra **EBS** volume for `DATA_DIR`.
-5. Clone the repository, set environment variables (`GROQ_API_KEY`, `S3_BUCKET`, `DATA_DIR`), and run both `uvicorn` and `streamlit` on `0.0.0.0`.
-
----
-
-## Known Limitations
-
-* Scanned image-only PDFs are rejected because OCR is not currently enabled.
-* Maximum PDF upload size is capped at 20 MB to keep memory usage lightweight on small EC2 instances.
-* SQLite is designed for single-node setups; scaling across multiple EC2 instances behind an Auto Scaling Group requires migrating metadata storage to a shared database (such as MongoDB or Amazon RDS).
+https://github.com/utkarshgupta48/DocuMind-AI
